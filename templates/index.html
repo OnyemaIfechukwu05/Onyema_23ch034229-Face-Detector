@@ -1,0 +1,71 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8"/>
+    <title>Face Emotion Recognition</title>
+    <style>
+      body { font-family: Arial, sans-serif; margin: 24px; }
+      .container { max-width: 900px; margin: auto; }
+      #video { border: 1px solid #ccc; }
+      #result { margin-top: 12px; white-space: pre-wrap; }
+      .btn { padding: 8px 12px; border-radius: 6px; background:#1976d2; color:white; border:none; cursor:pointer; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>Face Emotion Recognition</h1>
+      <p>Upload a photo or use your webcam to detect emotion. Uploaded images are saved to <code>datasets/</code> for retraining.</p>
+
+      <h3>1) Upload image</h3>
+      <input type="file" id="fileInput" accept="image/*"/>
+      <button class="btn" id="uploadBtn">Upload & Predict</button>
+
+      <h3>2) Webcam</h3>
+      <video id="video" width="400" height="300" autoplay></video><br/>
+      <button class="btn" id="snapBtn">Capture & Predict</button>
+
+      <div id="result"></div>
+    </div>
+
+    <script>
+      async function postFile(file) {
+        const fd = new FormData();
+        fd.append('file', file);
+        const resp = await fetch('/upload', { method: 'POST', body: fd });
+        return resp.json();
+      }
+
+      document.getElementById('uploadBtn').addEventListener('click', async ()=>{
+        const f = document.getElementById('fileInput').files[0];
+        if (!f) { alert('choose a file'); return; }
+        document.getElementById('result').innerText = 'Uploading...';
+        const res = await postFile(f);
+        document.getElementById('result').innerText = JSON.stringify(res, null, 2);
+      });
+
+      const video = document.getElementById('video');
+      const snapBtn = document.getElementById('snapBtn');
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({video: true}).then(stream => {
+          video.srcObject = stream; video.play();
+        }).catch(e => { console.warn(e); });
+      } else {
+        alert('Webcam not supported');
+      }
+
+      snapBtn.addEventListener('click', async ()=>{
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth || 400;
+        canvas.height = video.videoHeight || 300;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataURL = canvas.toDataURL('image/jpeg', 0.9);
+        const blob = await (await fetch(dataURL)).blob();
+        document.getElementById('result').innerText = 'Sending frame...';
+        const resp = await fetch('/predict_frame', { method: 'POST', body: await blob.arrayBuffer() });
+        const json = await resp.json();
+        document.getElementById('result').innerText = JSON.stringify(json, null, 2);
+      });
+    </script>
+  </body>
+</html>
